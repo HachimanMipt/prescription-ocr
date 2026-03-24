@@ -4,6 +4,7 @@ import textwrap
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
+from prescription_ocr.schemas import OCRLine, OCRPagePrediction
 
 
 PANEL_MIN_WIDTH = 400
@@ -25,9 +26,22 @@ def load_image(image_path: Path) -> Image.Image:
     return Image.open(image_path).convert("RGB")
 
 
-def load_predictions(prediction_path: Path) -> list[dict]:
+def load_predictions(prediction_path: Path, image_path: Path) -> OCRPagePrediction:
     with prediction_path.open("r", encoding="utf-8") as file:
-        return json.load(file)
+        raw_predictions = json.load(file)
+
+    lines = []
+    for item in raw_predictions:
+        lines.append(
+            OCRLine(
+                text=item["text"],
+                confidence=float(item["confidence"]),
+                bbox=[int(value) for value in item["bbox"]],
+                warning=bool(item["warning"]),
+            )
+        )
+
+    return OCRPagePrediction(image_path=str(image_path), lines=lines)
 
 
 def build_output_path(image_path: Path) -> Path:
@@ -36,15 +50,15 @@ def build_output_path(image_path: Path) -> Path:
     return output_dir / f"{image_path.stem}.png"
 
 
-def get_color(prediction: dict) -> tuple[int, int, int]:
-    if prediction.get("warning", False):
+def get_color(prediction: OCRLine) -> tuple[int, int, int]:
+    if prediction.warning:
         return WARNING_BOX_COLOR
     return DEFAULT_BOX_COLOR
 
 
-def normalize_bbox(bbox: list[float]) -> tuple[int, int, int, int]:
+def normalize_bbox(bbox: list[int]) -> tuple[int, int, int, int]:
     x1, y1, x2, y2 = bbox
-    return tuple(int(round(value)) for value in (x1, y1, x2, y2))
+    return x1, y1, x2, y2
 
 
 def get_line_height(draw: ImageDraw.ImageDraw, font: ImageFont.ImageFont) -> int:
@@ -93,30 +107,28 @@ def draw_box_label(
 
 
 def build_panel_lines(
-    predictions: list[dict],
+    page_prediction: OCRPagePrediction,
     draw: ImageDraw.ImageDraw,
     font: ImageFont.ImageFont,
     panel_width: int,
 ) -> list[tuple[str, tuple[int, int, int]]]:
     panel_lines = []
-    for index, prediction in enumerate(predictions, start=1):
-        text = prediction["text"]
-        confidence = float(prediction["confidence"])
-        entry = f"{index}. {text} (conf={confidence:.3f})"
+    for index, prediction in enumerate(page_prediction.lines, start=1):
+        entry = f"{index}. {prediction.text} (conf={prediction.confidence:.3f})"
         color = get_color(prediction)
         for line in wrap_entry(entry, draw, font, panel_width):
             panel_lines.append((line, color))
     return panel_lines
 
 
-def visualize(image: Image.Image, predictions: list[dict]) -> Image.Image:
+def visualize(image: Image.Image, page_prediction: OCRPagePrediction) -> Image.Image:
     font = ImageFont.load_default()
     panel_width = max(PANEL_MIN_WIDTH, image.width // 2)
 
     probe_image = Image.new("RGB", (panel_width, image.height), "white")
     probe_draw = ImageDraw.Draw(probe_image)
     line_height = get_line_height(probe_draw, font)
-    panel_lines = build_panel_lines(predictions, probe_draw, font, panel_width)
+    panel_lines = build_panel_lines(page_prediction, probe_draw, font, panel_width)
     panel_height = (2 * PANEL_PADDING) + (len(panel_lines) * line_height)
     canvas_height = max(image.height, panel_height)
 
@@ -125,8 +137,8 @@ def visualize(image: Image.Image, predictions: list[dict]) -> Image.Image:
     draw = ImageDraw.Draw(canvas)
     draw.line((image.width, 0, image.width, canvas_height), fill=(220, 220, 220), width=1)
 
-    for index, prediction in enumerate(predictions, start=1):
-        bbox = normalize_bbox(prediction["bbox"])
+    for index, prediction in enumerate(page_prediction.lines, start=1):
+        bbox = normalize_bbox(prediction.bbox)
         color = get_color(prediction)
         draw_box_label(draw, bbox, index, color, font)
 
@@ -145,8 +157,8 @@ def main() -> None:
     prediction_path = Path(args.pred)
 
     image = load_image(image_path)
-    predictions = load_predictions(prediction_path)
-    visualization = visualize(image, predictions)
+    page_prediction = load_predictions(prediction_path, image_path)
+    visualization = visualize(image, page_prediction)
 
     output_path = build_output_path(image_path)
     visualization.save(output_path)
