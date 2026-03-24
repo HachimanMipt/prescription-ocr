@@ -1,9 +1,11 @@
 import argparse
+from dataclasses import asdict
 import json
 import os
 from pathlib import Path
 
 import cv2
+from prescription_ocr.schemas import OCRLine, OCRPagePrediction
 
 
 def parse_args() -> argparse.Namespace:
@@ -25,20 +27,20 @@ def build_output_path(image_path: Path) -> Path:
     return output_dir / f"{image_path.stem}.json"
 
 
-def to_records(result: dict) -> list[dict]:
-    records = []
+def to_lines(result: dict) -> list[OCRLine]:
+    lines = []
     for text, confidence, bbox in zip(
         result["rec_texts"], result["rec_scores"], result["rec_boxes"]
     ):
-        records.append(
-            {
-                "text": text,
-                "confidence": float(confidence),
-                "bbox": [int(round(value)) for value in bbox],
-                "warning": False,
-            }
+        lines.append(
+            OCRLine(
+                text=text,
+                confidence=float(confidence),
+                bbox=[int(round(value)) for value in bbox],
+                warning=False,
+            )
         )
-    return records
+    return lines
 
 
 def main() -> None:
@@ -53,9 +55,12 @@ def main() -> None:
     ocr = PaddleOCR()
     results = ocr.predict(image)
     if not results:
-        records = []
+        lines = []
     else:
-        records = to_records(results[0])
+        lines = to_lines(results[0])
+
+    page_prediction = OCRPagePrediction(image_path=str(image_path), lines=lines)
+    records = [asdict(line) for line in page_prediction.lines]
 
     output_path = build_output_path(image_path)
     with output_path.open("w", encoding="utf-8") as file:
