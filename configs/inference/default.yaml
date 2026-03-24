@@ -1,0 +1,3 @@
+pipeline:
+  detector_config: configs/model/detector.yaml
+  recognizer_config: configs/model/recognizer.yaml

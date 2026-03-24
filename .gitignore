@@ -1,0 +1,15 @@
+.pytest_cache/
+__pycache__/
+*.pyc
+.DS_Store
+.venv/
+artifacts/models/*
+artifacts/predictions/*
+artifacts/visualizations/*
+data/raw/pages/*
+data/interim/crops/*
+data/interim/manifests/*
+data/processed/det/*
+data/processed/rec/*
+!artifacts/**/.gitkeep
+!data/**/.gitkeep
