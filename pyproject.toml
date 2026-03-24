@@ -4,4 +4,14 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "matplotlib>=3.10.8",
+    "numpy>=2.4.3",
+    "opencv-python>=4.13.0.92",
+    "paddleocr>=3.4.0",
+    "pillow>=12.1.1",
+    "pydantic>=2.12.5",
+    "rapidfuzz>=3.14.3",
+    "shapely>=2.1.2",
+    "tqdm>=4.67.3",
+]

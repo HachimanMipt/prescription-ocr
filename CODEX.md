@@ -125,5 +125,3 @@ Rules:
 8. When writing instructions or scripts:
    - always show commands using uv
    - never show python or pip directly
-
-
